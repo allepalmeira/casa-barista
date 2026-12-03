@@ -64,6 +64,8 @@
             border-radius: 6px;
             padding: 16px;
             margin: 0;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
         }
 
         .aviso-api {
@@ -114,11 +116,23 @@
                 <p class="mb-2">
                     <strong>URL base:</strong> <code>{{ url('/api/v1') }}</code>
                 </p>
-                <p class="mb-0">
-                    <span class="badge badge-implementado">Implementado</span> endpoint disponível.
-                    <span class="badge badge-previsto">Previsto</span> endpoint planejado; a resposta indicada é a
-                    sugerida.
+                <p class="mb-2">
+                    <strong>Autenticação:</strong> rotas protegidas exigem o cabeçalho
+                    <code>Authorization: Bearer SEU_TOKEN_SANCTUM</code>.
+                    Para enviar dados nos testes, utilize <code>Content-Type: application/json</code> no Postman.
                 </p>
+                <p class="mb-0">
+                    <span class="badge badge-implementado">Implementado</span> rota disponível no projeto.
+                    <span class="badge badge-previsto">Previsto</span> rota planejada.
+                    A execução direta na página é oferecida somente para consultas GET públicas e sem efeitos colaterais.
+                </p>
+            </div>
+
+            <div class="aviso-api mb-4" role="note">
+                <p class="mb-2"><strong>Como testar no Postman</strong></p>
+                <p class="mb-2">Utilize <code>Accept: application/json</code> em todas as requisicoes. Para enviar um Body, escolha <code>raw</code>, selecione <code>JSON</code> e informe <code>Content-Type: application/json</code>.</p>
+                <p class="mb-2">Nas rotas protegidas, use <code>Authorization: Bearer TOKEN_SANCTUM</code>. O codigo de quatro digitos e o <code>reset_token</code> de recuperacao <strong>nao</strong> substituem esse token.</p>
+                <p class="mb-0">O envio de recuperacao foi testado localmente com <code>MAIL_MAILER=log</code>. A entrega por SMTP no ambiente publicado exige configuracao e testes proprios. Exemplos de tokens e senhas nesta pagina sao ficticios.</p>
             </div>
 
             @php
@@ -131,11 +145,12 @@
                     ],
                     '2. Conta e autenticação do cliente' => [
                         ['POST', '/auth/cadastro', 'Criar conta; e-mail único; senha hash', '201: { success, data: { cliente, token } } | 422 validação', false],
-                        ['POST', '/auth/login', 'Autenticar e emitir token', '200: { success, data: { cliente, token } } | 401 credenciais inválidas', false],
-                        ['POST', '/auth/logout', 'Revogar token atual', '200: { success, message }', false],
-                        ['GET', '/auth/me', 'Obter identidade autenticada', '200: { success, data: { cliente } }', false],
-                        ['POST', '/auth/esqueci-senha', 'Solicitar recuperação de acesso', '200: { success, message } (sempre genérica)', false],
-                        ['POST', '/auth/redefinir-senha', 'Validar token e atualizar senha', '200: { success, message } | 422 token inválido', false],
+                        ['POST', '/auth/login', 'Autenticar cliente e gerar token Sanctum', '200: { success, message, data: { token, token_type, cliente } } | 401 credenciais inválidas', true],
+                        ['POST', '/auth/logout', 'Revogar o token Sanctum atual (Bearer obrigatório)', '200: { success, message } | 401 não autenticado', true],
+                        ['GET', '/auth/me', 'Consultar a identidade do cliente (Bearer obrigatório)', '200: { success, data: { id_cliente, nome_cliente, email_cliente, foto_cliente, status_cliente } } | 401', true],
+                        ['POST', '/auth/esqueci-senha', 'Solicitar código de recuperação por e-mail', '200: { success, message } (resposta genérica; não comprova entrega do e-mail) | 429 limite de requisições', true],
+                        ['POST', '/auth/validar-codigo', 'Verificar código de quatro dígitos e emitir reset_token temporário', '200: { success, message, data: { reset_token } } | 422 código inválido/expirado | 429', true],
+                        ['POST', '/auth/redefinir-senha', 'Redefinir senha usando reset_token e confirmação; revogar tokens anteriores', '200: { success, message } | 422 autorização inválida/expirada | 429', true],
                     ],
                     '3. Home e cardápio' => [
                         ['GET', '/categorias', 'Listar categorias ativas', '200: { success, total, data: [categoria] }', false],
@@ -154,12 +169,75 @@
                         ['POST', '/atendimentos/{id}/avaliacao', 'Avaliar visita concluída', '201: { success, message } | 422', false],
                     ],
                     '5. Perfil e histórico' => [
-                        ['GET', '/perfil', 'Consultar dados cadastrais', '200: { success, data: cliente }', false],
-                        ['PATCH', '/perfil', 'Atualizar nome, telefone e foto autorizados', '200: { success, data: cliente } | 422', false],
+                        ['GET', '/perfil', 'Consultar dados cadastrais (Bearer obrigatório)', '200: { success, data: cliente } | 401', true],
+                        ['PATCH', '/perfil', 'Atualizar dados permitidos do cliente (Bearer obrigatório)', '200: { success, data: cliente } | 422', true],
                         ['GET', '/perfil/visitas', 'Listar somente visitas do usuário', '200: { success, total, data: [visita] }', false],
                         ['GET', '/perfil/visitas/{id}', 'Detalhes de visita autorizada', '200: { success, data: visita } | 403/404', false],
                     ],
                 ];
+
+                // Somente estas rotas são executadas diretamente pela página.
+                // Nunca enviar automaticamente POST, PATCH ou consultas que exijam autenticação.
+                // Respostas observadas nos testes locais da TIPI06.
+                // Nunca incluir credenciais verdadeiras em uma documentacao publica.
+                $exemplosResposta = [
+                    '/status' => [
+                        'success' => true,
+                        'data' => ['aplicacao' => 'Casa do Barista', 'api' => 'v1', 'status' => 'online'],
+                    ],
+                    '/auth/login' => [
+                        'success' => true,
+                        'message' => 'Login realizado com sucesso.',
+                        'data' => [
+                            'token' => 'TOKEN_SANCTUM_EXEMPLO',
+                            'token_type' => 'Bearer',
+                            'cliente' => [
+                                'id_cliente' => 7,
+                                'nome_cliente' => 'Cliente Teste TIPI06',
+                                'email_cliente' => 'cliente.teste@exemplo.com',
+                            ],
+                        ],
+                    ],
+                    '/auth/me' => [
+                        'success' => true,
+                        'data' => [
+                            'id_cliente' => 7,
+                            'nome_cliente' => 'Cliente Teste TIPI06',
+                            'email_cliente' => 'cliente.teste@exemplo.com',
+                            'foto_cliente' => 'cliente/avatar-padrao.png',
+                            'status_cliente' => 'ATIVO',
+                        ],
+                    ],
+                    '/auth/logout' => [
+                        'success' => true,
+                        'message' => 'Logout realizado com sucesso.',
+                    ],
+                    '/auth/esqueci-senha' => [
+                        'success' => true,
+                        'message' => 'Se cadastrado, enviaremos um código de verificação.',
+                    ],
+                    '/auth/validar-codigo' => [
+                        'success' => true,
+                        'message' => 'Código validado com sucesso.',
+                        'data' => ['reset_token' => 'TOKEN_TEMPORARIO_EXEMPLO'],
+                    ],
+                    '/auth/redefinir-senha' => [
+                        'success' => true,
+                        'message' => 'Senha redefinida com sucesso.',
+                    ],
+                ];
+
+                $rotasTesteAoVivo = ['/status', '/produto'];
+
+                // Exemplos fictícios para copiar no Postman. Nunca publique senhas ou tokens reais.
+                $exemplos = [
+                    '/auth/login' => '{"email":"cliente.teste@exemplo.com","senha":"SUA_SENHA","device_name":"postman-tipi06"}',
+                    '/auth/esqueci-senha' => '{"email":"cliente.teste@exemplo.com"}',
+                    '/auth/validar-codigo' => '{"email":"cliente.teste@exemplo.com","codigo":"0000"}',
+                    '/auth/redefinir-senha' => '{"reset_token":"RESET_TOKEN_RECEBIDO","nova_senha":"NOVA_SENHA_SEGURA","nova_senha_confirmation":"NOVA_SENHA_SEGURA"}',
+                    '/perfil' => '{"nome_cliente":"Nome de Exemplo"}',
+                ];
+                $rotasProtegidas = ['/auth/logout', '/auth/me', '/perfil'];
 
                 $cores = ['GET' => 'success', 'POST' => 'warning', 'PATCH' => 'danger', 'PUT' => 'danger', 'DELETE' => 'danger'];
             @endphp
@@ -198,8 +276,12 @@
                                                     data-rota="{{ $rota }}"
                                                     data-resposta="{{ $resposta }}"
                                                     data-implementado="{{ $ok ? '1' : '0' }}"
-                                                    title="Ver resposta">
-                                                    <i class="bi {{ $ok ? 'bi-play-fill' : 'bi-eye' }}"></i>
+                                                    data-executavel="{{ $ok && in_array($rota, $rotasTesteAoVivo, true) ? '1' : '0' }}"
+                                                    data-autenticacao="{{ in_array($rota, $rotasProtegidas, true) ? 'Bearer Token (Sanctum)' : 'Não exige Bearer Token' }}"
+                                                    data-exemplo="{{ $exemplos[$rota] ?? '' }}"
+                                                    data-exemplo-resposta="{{ isset($exemplosResposta[$rota]) ? json_encode($exemplosResposta[$rota], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '' }}"
+                                                    title="Ver detalhes, exemplo de requisicao e resposta">
+                                                    <i class="bi {{ $ok && in_array($rota, $rotasTesteAoVivo, true) ? 'bi-play-fill' : 'bi-eye' }}"></i>
                                                     {{ $ok ? 'Implementado' : 'Previsto' }}
                                                 </button>
                                             </td>
@@ -210,7 +292,10 @@
                         </div>
                     </div>
                     <div class="card-footer">
-                        <small>{{ count($endpoints) }} endpoint(s)</small>
+                        <small>
+                            {{ count($endpoints) }} endpoint(s),
+                            {{ count(array_filter($endpoints, fn ($endpoint) => $endpoint[4])) }} implementado(s)
+                        </small>
                     </div>
                 </div>
             @endforeach
@@ -242,6 +327,20 @@
                         <span class="badge badge-previsto" id="resp-situacao"></span>
                     </p>
                     <pre class="exemplo mb-3"><code id="resp-doc"></code></pre>
+
+                    <div id="resp-exemplo-resposta" hidden>
+                        <p class="mb-2"><strong>Exemplo de resposta JSON (dados ficticios)</strong></p>
+                        <pre class="exemplo mb-3"><code id="resp-json"></code></pre>
+                    </div>
+
+                    <p class="mb-2"><strong>Autenticação:</strong> <span id="resp-autenticacao"></span></p>
+                    <p class="mb-3 text-muted" id="resp-orientacao">
+                        Para testar esta rota, utilize o Postman com <code>Accept: application/json</code>.
+                    </p>
+                    <div id="resp-requisicao" hidden>
+                        <p class="mb-2"><strong>Exemplo de Body (raw → JSON) para Postman</strong></p>
+                        <pre class="exemplo mb-3"><code id="resp-exemplo"></code></pre>
+                    </div>
 
                     <div id="resp-dinamica">
                         <p class="mb-2"><strong>Resposta em tempo real</strong>
@@ -277,6 +376,8 @@
 
         // Chama o endpoint de verdade e mostra o retorno
         async function executar() {
+            // Proteção extra: a página só executa consultas GET que não exigem autenticação.
+            if (requisicao.metodo !== 'GET' || !['/status', '/produto'].includes(requisicao.rota)) return;
             respStatus.textContent = '...';
             respStatus.className = 'badge text-bg-warning';
             respTempo.textContent = '';
@@ -312,25 +413,47 @@
             const botao = event.relatedTarget;
 
             const implementado = botao.getAttribute('data-implementado') === '1';
+            const executavel = botao.getAttribute('data-executavel') === '1';
+            const exemplo = botao.getAttribute('data-exemplo') || '';
+            const respostaExemplo = botao.getAttribute('data-exemplo-resposta') || '';
 
             requisicao = {
                 metodo: botao.getAttribute('data-metodo'),
+                rota: botao.getAttribute('data-rota'),
                 url: botao.getAttribute('data-url')
             };
 
             respTitulo.textContent = requisicao.metodo + ' /api/v1' + botao.getAttribute('data-rota');
             respUrl.textContent = requisicao.url;
             document.getElementById('resp-doc').textContent = botao.getAttribute('data-resposta');
+            document.getElementById('resp-autenticacao').textContent = botao.getAttribute('data-autenticacao');
+            document.getElementById('resp-exemplo-resposta').hidden = !respostaExemplo;
+            if (respostaExemplo) {
+                try {
+                    document.getElementById('resp-json').textContent = JSON.stringify(JSON.parse(respostaExemplo), null, 4);
+                } catch (e) {
+                    document.getElementById('resp-json').textContent = respostaExemplo;
+                }
+            }
+            document.getElementById('resp-requisicao').hidden = !exemplo || requisicao.metodo === 'GET';
+            if (exemplo) {
+                try {
+                    document.getElementById('resp-exemplo').textContent = JSON.stringify(JSON.parse(exemplo), null, 4);
+                } catch (e) {
+                    document.getElementById('resp-exemplo').textContent = exemplo;
+                }
+            }
+            document.getElementById('resp-orientacao').hidden = executavel;
 
             const situacao = document.getElementById('resp-situacao');
             situacao.textContent = implementado ? 'Implementado' : 'Previsto';
             situacao.className = 'badge ' + (implementado ? 'badge-implementado' : 'badge-previsto');
 
-            // Resposta em tempo real só existe para endpoints implementados
-            document.getElementById('resp-dinamica').hidden = !implementado;
-            document.getElementById('resp-recarregar').hidden = !implementado;
+            // Evitar disparar POST/PATCH e rotas protegidas ao abrir um modal.
+            document.getElementById('resp-dinamica').hidden = !executavel;
+            document.getElementById('resp-recarregar').hidden = !executavel;
 
-            if (implementado) {
+            if (executavel) {
                 executar();
             }
         });

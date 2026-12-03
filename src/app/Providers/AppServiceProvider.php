@@ -16,6 +16,12 @@ use Illuminate\Support\ServiceProvider;
 //use Illuminate\View\View;
 use Illuminate\Support\Facades\View;
 
+
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+
 class AppServiceProvider extends ServiceProvider
 {
     /**
@@ -32,17 +38,16 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         //Carregar um submenu de categoria
-        View::composer('partials.site.topo', function ($view){
+        View::composer('partials.site.topo', function ($view) {
 
             $categoriaMenu = Categoria::query()
-            ->where('status_categoria', 'ATIVO')
-            ->orderBy('nome_categoria')
-            ->get();
+                ->where('status_categoria', 'ATIVO')
+                ->orderBy('nome_categoria')
+                ->get();
 
             //dd($categoriaMenu);
 
             $view->with('categoriaMenu', $categoriaMenu);
-
         });
 
 
@@ -54,98 +59,91 @@ class AppServiceProvider extends ServiceProvider
         */
 
         //Banner: banners ATIVOS em ordem aleatória
-        View::composer('site.home.banner', function ($view){
+        View::composer('site.home.banner', function ($view) {
 
             $listaBanner = Banner::where('status_banner', 'ATIVO')->inRandomOrder()->get();
 
             $view->with('listaBanner', $listaBanner);
-
         });
 
         //Bem-vindo: os 3 marcos mais recentes da Linha do tempo (do mais antigo para o mais novo)
-        View::composer('site.home.bemvindo', function ($view){
+        View::composer('site.home.bemvindo', function ($view) {
 
             $listaLinhaTempo = LinhaTempo::where('status_linha_tempo', 'ATIVO')
-            ->orderByDesc('ano_linha_tempo')
-            ->limit(3)
-            ->get()
-            ->sortBy('ano_linha_tempo');
+                ->orderByDesc('ano_linha_tempo')
+                ->limit(3)
+                ->get()
+                ->sortBy('ano_linha_tempo');
 
             $view->with('listaLinhaTempo', $listaLinhaTempo);
-
         });
 
         //Destaque: 3 produtos ATIVOS marcados como destaque
-        View::composer('site.home.destaque', function ($view){
+        View::composer('site.home.destaque', function ($view) {
 
             $listaDestaque = Produto::where('status_produto', 'ATIVO')
-            ->where('destaque_produto', 1)
-            ->inRandomOrder()
-            ->limit(3)
-            ->get();
+                ->where('destaque_produto', 1)
+                ->inRandomOrder()
+                ->limit(3)
+                ->get();
 
             $view->with('listaDestaque', $listaDestaque);
-
         });
 
         //Cardápio da home: 6 produtos ATIVOS (os de destaque primeiro)
-        View::composer('site.home.cardapio', function ($view){
+        View::composer('site.home.cardapio', function ($view) {
 
             $listaCardapio = Produto::where('status_produto', 'ATIVO')
-            ->orderByDesc('destaque_produto')
-            ->orderBy('nome_produto')
-            ->limit(6)
-            ->get();
+                ->orderByDesc('destaque_produto')
+                ->orderBy('nome_produto')
+                ->limit(6)
+                ->get();
 
             $view->with('listaCardapio', $listaCardapio);
-
         });
 
         //Galeria: imagens ATIVAS
-        View::composer('site.home.galeria', function ($view){
+        View::composer('site.home.galeria', function ($view) {
 
             $listaGaleria = Galeria::where('status_galeria', 'ATIVO')
-            ->orderByDesc('id_galeria')
-            ->get();
+                ->orderByDesc('id_galeria')
+                ->get();
 
             $view->with('listaGaleria', $listaGaleria);
-
         });
 
         //Equipe (Quem Somos): pessoas ATIVAS na ordem definida no dashboard
-        View::composer('site.home.equipe', function ($view){
+        View::composer('site.home.equipe', function ($view) {
 
             $listaEquipe = Equipe::where('status_equipe', 'ATIVO')
-            ->orderBy('ordem_equipe')
-            ->orderBy('nome_equipe')
-            ->get();
+                ->orderBy('ordem_equipe')
+                ->orderBy('nome_equipe')
+                ->get();
 
             $view->with('listaEquipe', $listaEquipe);
-
         });
 
         //Depoimentos APROVADOS junto com os dados dos clientes
-        View::composer('site.home.depoimento', function ($view){
+        View::composer('site.home.depoimento', function ($view) {
 
             $listaDepo = Depoimento::with('DepoimentoCliente')
-            ->where('status_depoimento', 'APROVADO')
-            ->orderByDesc('id_depoimento')
-            ->get();
+                ->where('status_depoimento', 'APROVADO')
+                ->orderByDesc('id_depoimento')
+                ->get();
 
             $view->with('listaDepo', $listaDepo);
-
         });
 
         //Topo do admin: mensagens novas e notificações
-        View::composer('partials.admin.topo', function ($view){
+        View::composer('partials.admin.topo', function ($view) {
 
             //Mensagens do site ainda não lidas (as 3 mais recentes no menu)
             $qtdeMensagensNovas = Contato::where('status_contato', 'NOVO')->count();
 
             $mensagensNovas = Contato::where('status_contato', 'NOVO')
-            ->orderByDesc('data_criacao_contato')
-            ->limit(3)
-            ->get();
+                ->orderByDesc('data_criacao_contato')
+                ->limit(3)
+                ->get();
 
             //Notificações: o que está esperando alguma ação (some quando é resolvido)
             $notificacoes = [];
@@ -196,7 +194,42 @@ class AppServiceProvider extends ServiceProvider
             $qtdeNotificacoes = $qtdeMensagensNovas + $qtdeComandas + $qtdeDepoimentos + $qtdeInscritos;
 
             $view->with(compact('qtdeMensagensNovas', 'mensagensNovas', 'notificacoes', 'qtdeNotificacoes'));
+        });
 
+
+        // Limitar as solicitações de recuperação de senha
+        RateLimiter::for('rec-s', function (Request $request) {
+            return [
+                // Máximo de 5 solicitações por minuto por IP
+                Limit::perMinute(5)->by('ip:' . $request->ip()),
+
+                // Máximo de 5 solicitações por hora por e-mail
+                Limit::perHour(5)->by(
+                    'email:' . Str::lower((string) $request->input('email'))
+                ),
+            ];
+        });
+
+        // Limitar tentativas de validação do código
+        RateLimiter::for('rec-v', function (Request $request) {
+            return [
+                Limit::perMinute(10)->by(
+                    'ip:' . $request->ip()
+                ),
+
+                Limit::perMinute(10)->by(
+                    'email:' . Str::lower(
+                        (string) $request->input('email')
+                    )
+                ),
+            ];
+        });
+
+        // Limitar tentativas de redefinição de senha
+        RateLimiter::for('rec-r', function (Request $request) {
+            return Limit::perMinute(10)->by(
+                'ip:' . $request->ip()
+            );
         });
     }
 }
