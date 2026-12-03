@@ -45,7 +45,7 @@ Route::post('/newsletter', [SiteNewsletterController::class, 'store'])->middlewa
 |--------------------------------------------------------------------------
 */
 Route::view('/documentacao', 'api.documentacao')->name('api.documentacao');
-
+Route::view('/documentacao', 'api.documentacao')->name('api.documentacao');
 
 /*
 |--------------------------------------------------------------------------
