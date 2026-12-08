@@ -18,6 +18,7 @@ class AuthController extends Controller
             'senha' => 'required|string',
             'device_name' => 'nullable|string|max:80',
         ]);
+        
         $cliente = Cliente::where('email_cliente', $dados['email'])
             ->first();
         $hash = (string) ($cliente?->senha_cliente ?? '');
